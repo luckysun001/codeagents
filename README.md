@@ -212,6 +212,28 @@ llm = MockLLM(responses=["第一步", "第二步"])  # 按顺序返回预设回�
 
 ---
 
+## 记忆系统（可插拔后端）
+
+记忆系统支持可插拔后端：默认 `Memory()` 纯内存、`Memory(storage_path=...)` JSON 文件（向后兼容），也可显式选 SQLite 或自定义后端；另提供可选的向量语义检索接口（零内置依赖，由调用方提供 embed 函数）。
+
+```python
+from codeagents import Memory, SQLiteBackend
+
+mem = Memory(backend=SQLiteBackend("./memory.db"))
+mem.remember("audit_rule", "大额风险暴露", importance=0.9)
+
+# 语义检索：自建或接入任意 embedding 服务
+def embed(text):
+    return ...  # 返回 List[float]
+
+for item, score in mem.semantic_search("风险", embed):
+    print(score, item.key)
+```
+
+自定义后端只需继承 `MemoryBackend` 实现 `load()` / `save()`。
+
+---
+
 ## 执行可观测性（Tracing）
 
 框架内置零依赖的执行追踪：结构化事件流 + span 耗时统计，默认关闭（不传 tracer 时行为与开销不变）。

@@ -1,10 +1,12 @@
 """记忆系统"""
 
 import json
-import os
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from .backends import MemoryBackend
 
 
 @dataclass
@@ -30,82 +32,35 @@ class MemoryItem:
 
 
 class Memory:
-    """短期和长期记忆系统"""
+    """短期和长期记忆系统。
 
-    def __init__(self, storage_path: Optional[str] = None):
+    存储后端可插拔：默认仍用 ``storage_path`` 的 JSON 文件（完全向后兼容），
+    也可显式传入 ``backend=SQLiteBackend(...)/JSONBackend(...)/InMemoryBackend()``。
+
+    Args:
+        storage_path: 旧参数，JSON 文件存储目录；传 backend 时忽略。
+        backend: 自定义 ``MemoryBackend`` 实例；不传时按 storage_path 构造 JSONBackend，
+                 storage_path 也为空时用 InMemoryBackend（纯内存）。
+    """
+
+    def __init__(self, storage_path: Optional[str] = None, backend: Optional["MemoryBackend"] = None):
+        from .backends import InMemoryBackend, JSONBackend
+
         self.storage_path = storage_path
+        self.backend = backend or (JSONBackend(storage_path) if storage_path else InMemoryBackend())
         self.conversations: Dict[str, Conversation] = {}
         self.knowledge: Dict[str, MemoryItem] = {}
         self._load()
 
     def _load(self):
-        """从磁盘加载记忆"""
-        if not self.storage_path or not os.path.exists(self.storage_path):
-            return
-
-        try:
-            conv_path = os.path.join(self.storage_path, "conversations.json")
-            if os.path.exists(conv_path):
-                with open(conv_path, "r") as f:
-                    data = json.load(f)
-                    for cid, conv_data in data.items():
-                        self.conversations[cid] = Conversation(
-                            conversation_id=cid,
-                            messages=conv_data["messages"],
-                            metadata=conv_data.get("metadata", {}),
-                            created_at=datetime.fromisoformat(conv_data["created_at"]),
-                            updated_at=datetime.fromisoformat(conv_data["updated_at"]),
-                        )
-
-            know_path = os.path.join(self.storage_path, "knowledge.json")
-            if os.path.exists(know_path):
-                with open(know_path, "r") as f:
-                    data = json.load(f)
-                    for key, item_data in data.items():
-                        self.knowledge[key] = MemoryItem(
-                            key=key,
-                            value=item_data["value"],
-                            importance=item_data.get("importance", 0.5),
-                            metadata=item_data.get("metadata", {}),
-                            created_at=datetime.fromisoformat(item_data["created_at"]),
-                        )
-        except Exception as e:
-            print(f"Warning: Failed to load memory: {e}")
+        """从后端加载记忆"""
+        conversations, knowledge = self.backend.load()
+        self.conversations.update(conversations)
+        self.knowledge.update(knowledge)
 
     def _save(self):
-        """保存记忆到磁盘"""
-        if not self.storage_path:
-            return
-
-        os.makedirs(self.storage_path, exist_ok=True)
-
-        # 保存对话
-        conv_path = os.path.join(self.storage_path, "conversations.json")
-        conv_data = {
-            cid: {
-                "messages": conv.messages,
-                "metadata": conv.metadata,
-                "created_at": conv.created_at.isoformat(),
-                "updated_at": conv.updated_at.isoformat(),
-            }
-            for cid, conv in self.conversations.items()
-        }
-        with open(conv_path, "w") as f:
-            json.dump(conv_data, f, indent=2, ensure_ascii=False)
-
-        # 保存知识库
-        know_path = os.path.join(self.storage_path, "knowledge.json")
-        know_data = {
-            key: {
-                "value": item.value,
-                "importance": item.importance,
-                "metadata": item.metadata,
-                "created_at": item.created_at.isoformat(),
-            }
-            for key, item in self.knowledge.items()
-        }
-        with open(know_path, "w") as f:
-            json.dump(know_data, f, indent=2, ensure_ascii=False)
+        """保存记忆到后端"""
+        self.backend.save(self.conversations, self.knowledge)
 
     def add_conversation(
         self,
@@ -182,3 +137,52 @@ class Memory:
         """获取最近的对话"""
         convs = sorted(self.conversations.values(), key=lambda c: c.updated_at, reverse=True)
         return convs[:limit]
+
+    def semantic_search(
+        self,
+        query: str,
+        embed_fn: "Callable[[str], List[float]]",
+        limit: int = 5,
+        min_score: float = 0.0,
+    ) -> List[Tuple[MemoryItem, float]]:
+        """基于嵌入向量的语义检索（可选能力，零内置依赖）。
+
+        框架不绑定任何 embedding 服务：调用方传入 ``embed_fn``（文本 → 向量），
+        本方法用余弦相似度对知识库排序。
+
+        Args:
+            query: 查询文本。
+            embed_fn: 文本到向量的可调用对象，如 ``lambda t: openai.embeddings(t)``。
+            limit: 返回条数。
+            min_score: 最低相似度阈值。
+
+        Returns:
+            ``(MemoryItem, score)`` 列表，按相似度降序。
+
+        示例::
+
+            def embed(text):
+                return ...  # 调用你的 embedding 服务，返回 List[float]
+
+            for item, score in memory.semantic_search("信贷风险", embed):
+                print(score, item.key)
+        """
+        import math
+
+        def _cosine(a: List[float], b: List[float]) -> float:
+            if not a or not b or len(a) != len(b):
+                return 0.0
+            dot = sum(x * y for x, y in zip(a, b))
+            na = math.sqrt(sum(x * x for x in a))
+            nb = math.sqrt(sum(y * y for y in b))
+            return dot / (na * nb) if na and nb else 0.0
+
+        query_vec = embed_fn(query)
+        scored = []
+        for item in self.knowledge.values():
+            text = f"{item.key} {json.dumps(item.value, ensure_ascii=False)}"
+            score = _cosine(query_vec, embed_fn(text))
+            if score >= min_score:
+                scored.append((item, score))
+        scored.sort(key=lambda pair: pair[1], reverse=True)
+        return scored[:limit]

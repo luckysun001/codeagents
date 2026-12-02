@@ -13,7 +13,8 @@ from .core.agent import BaseAgent
 from .core.schema import AgentStatus, Message, MessageType, Role, ToolCall, ToolResult
 
 # 记忆系统
-from .memory.memory import Memory
+from .memory.backends import InMemoryBackend, JSONBackend, MemoryBackend, SQLiteBackend
+from .memory.memory import Conversation, Memory, MemoryItem
 
 # 模型
 from .models.llm import AnthropicLLM, BaseLLM, DoubaoLLM, MockLLM, OpenAICompatibleLLM, OpenAILLM, QwenLLM, get_llm
@@ -75,6 +76,12 @@ __all__ = [
     "DocumenterAgent",
     # 记忆
     "Memory",
+    "Conversation",
+    "MemoryItem",
+    "MemoryBackend",
+    "InMemoryBackend",
+    "JSONBackend",
+    "SQLiteBackend",
     # 工具
     "Tool",
     "ToolRegistry",
