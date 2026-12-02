@@ -187,7 +187,28 @@ result = orchestrator.run_workflow(workflow)
 print(orchestrator.get_workflow_summary(result))
 ```
 
-更多示例见 `examples/` 目录。
+更多示例见 `src/codeagents/examples/` 目录：
+
+| 示例 | 说明 | 需要 API Key |
+|---|---|---|
+| `01_single_agent.py` | 单 Agent + 工具调用 | 是 |
+| `02_multi_agent.py` | 流水线多 Agent 协作 | 是 |
+| `03_custom_tools.py` | 自定义工具注册 | 是 |
+| `04_orchestration_modes.py` | **顺序 / 并行 / 流水线三种编排模式**，用 `MockLLM` 离线演示，含回调与 Tracing | **否** |
+
+离线跑三种编排模式（无需任何 Key）：
+
+```bash
+python -m codeagents.examples.04_orchestration_modes
+```
+
+`MockLLM` 也可直接在代码里用于教学与测试：
+
+```python
+from codeagents import MockLLM
+
+llm = MockLLM(responses=["第一步", "第二步"])  # 按顺序返回预设回复，耗尽后重复最后一条
+```
 
 ---
 

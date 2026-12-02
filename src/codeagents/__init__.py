@@ -16,7 +16,7 @@ from .core.schema import AgentStatus, Message, MessageType, Role, ToolCall, Tool
 from .memory.memory import Memory
 
 # 模型
-from .models.llm import AnthropicLLM, BaseLLM, DoubaoLLM, OpenAICompatibleLLM, OpenAILLM, QwenLLM, get_llm
+from .models.llm import AnthropicLLM, BaseLLM, DoubaoLLM, MockLLM, OpenAICompatibleLLM, OpenAILLM, QwenLLM, get_llm
 
 # 可观测性
 from .observability import NULL_TRACER, EventType, NullTracer, TraceEvent, Tracer
@@ -90,6 +90,7 @@ __all__ = [
     "AnthropicLLM",
     "QwenLLM",
     "DoubaoLLM",
+    "MockLLM",
     "get_llm",
     # 编排
     "MessageBus",

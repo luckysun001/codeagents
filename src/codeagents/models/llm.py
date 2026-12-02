@@ -254,6 +254,48 @@ class AnthropicLLM(BaseLLM):
         }
 
 
+class MockLLM(BaseLLM):
+    """离线模拟 LLM：无需 API Key，用于示例、教学与测试。
+
+    Args:
+        responses: 可选的回答序列；按顺序返回，耗尽后循环使用最后一条。
+                   不传时根据消息内容生成确定性的占位回复。
+        model: 展示用的模型名。
+
+    示例::
+
+        llm = MockLLM(responses=["计划", "代码", "审查"])
+    """
+
+    def __init__(self, responses: Optional[List[str]] = None, model: str = "mock"):
+        super().__init__(model=model, api_key=None, base_url=None)
+        self.responses = list(responses) if responses else None
+        self._index = 0
+        self.call_count = 0
+
+    def _next_content(self, messages: List[Dict[str, Any]]) -> str:
+        if self.responses:
+            content = self.responses[min(self._index, len(self.responses) - 1)]
+            self._index += 1
+            return content
+        # 无预设回复时，基于最后一条用户消息生成确定性占位内容
+        last_user = ""
+        for message in reversed(messages):
+            if message.get("role") == "user":
+                last_user = str(message.get("content", ""))
+                break
+        head = last_user.strip().splitlines()[0] if last_user.strip() else "task"
+        return f"[MockLLM] 已完成：{head[:60]}"
+
+    def chat(self, messages: List[Dict[str, Any]], **kwargs) -> Dict[str, Any]:
+        self.call_count += 1
+        return {"content": self._next_content(messages), "tool_calls": None, "usage": None}
+
+    def chat_with_tools(self, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]], **kwargs) -> Dict[str, Any]:
+        # 默认不发起工具调用，避免离线示例产生副作用
+        return self.chat(messages, **kwargs)
+
+
 def get_llm(provider: str = "openai", **kwargs) -> BaseLLM:
     """工厂函数获取LLM实例
 
