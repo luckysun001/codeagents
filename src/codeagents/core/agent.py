@@ -1,9 +1,11 @@
 """智能体基类"""
 
+import time
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, Optional
 
 from ..memory import Memory
+from ..observability import NULL_TRACER, EventType, TraceEvent, Tracer
 from ..tools import ToolRegistry
 from .schema import AgentContext, AgentStatus, Message, MessageType, Role, ToolCall, ToolResult
 
@@ -20,6 +22,7 @@ class BaseAgent(ABC):
         memory: Optional[Memory] = None,
         tool_registry: Optional[ToolRegistry] = None,
         max_steps: int = 10,
+        tracer: Optional[Tracer] = None,
     ):
         self.agent_id = agent_id
         self.name = name
@@ -28,6 +31,9 @@ class BaseAgent(ABC):
         self.memory = memory or Memory()
         self.tool_registry = tool_registry or ToolRegistry()
         self.max_steps = max_steps
+        self.tracer = tracer or NULL_TRACER
+        # 外部（如编排器）可注入链路 ID，使 agent 内事件并入同一条 trace
+        self.trace_id: Optional[str] = None
         self.context: Optional[AgentContext] = None
         self._callbacks: Dict[str, List[Callable]] = {
             "on_message": [],
@@ -52,6 +58,17 @@ class BaseAgent(ABC):
             agent_id=self.agent_id,
             task=task,
             max_steps=self.max_steps,
+        )
+        # 本次 run 的链路 ID：优先用外部注入的 trace_id（编排器），否则新建
+        self.context.metadata["trace_id"] = self.trace_id or self.tracer.new_trace_id()
+        self.tracer.emit(
+            TraceEvent(
+                event_type=EventType.AGENT_RUN_START,
+                name=self.name,
+                agent_id=self.agent_id,
+                trace_id=self.context.metadata["trace_id"],
+                metadata={"task": task},
+            )
         )
 
         # 添加系统提示
@@ -116,8 +133,15 @@ class BaseAgent(ABC):
 
         self.set_status(AgentStatus.THINKING)
 
-        # 思考阶段
-        thinking_result = self.think()
+        # 思考阶段（计时 span）
+        with self.tracer.span(
+            EventType.AGENT_STEP,
+            name=self.name,
+            agent_id=self.agent_id,
+            trace_id=self.context.metadata.get("trace_id"),
+            metadata={"step": self.context.current_step, "phase": "think"},
+        ):
+            thinking_result = self.think()
         self.add_message(
             Role.ASSISTANT,
             thinking_result,
@@ -137,7 +161,15 @@ class BaseAgent(ABC):
         self.set_status(AgentStatus.RUNNING_TOOL)
         for tool_call in tool_calls:
             self._emit("on_tool_call", tool_call)
-            result = self.execute_tool_call(tool_call)
+            with self.tracer.span(
+                EventType.TOOL_CALL,
+                name=tool_call.name,
+                agent_id=self.agent_id,
+                trace_id=self.context.metadata.get("trace_id"),
+                metadata={"arguments": tool_call.arguments},
+            ) as span:
+                result = self.execute_tool_call(tool_call)
+                span.metadata["is_error"] = result.is_error
             self._emit("on_tool_result", result)
 
             self.add_message(
@@ -153,6 +185,7 @@ class BaseAgent(ABC):
 
     def run(self, task: str) -> AgentContext:
         """运行智能体直到完成"""
+        started = time.perf_counter()
         self.init_context(task)
 
         while self.step():
@@ -163,6 +196,21 @@ class BaseAgent(ABC):
             conversation_id=self.context.id if hasattr(self.context, "id") else self.agent_id,
             messages=[m.to_dict() for m in self.context.messages],
             metadata={"task": task},
+        )
+
+        self.tracer.emit(
+            TraceEvent(
+                event_type=EventType.AGENT_RUN_END,
+                name=self.name,
+                agent_id=self.agent_id,
+                trace_id=self.context.metadata.get("trace_id"),
+                duration_ms=round((time.perf_counter() - started) * 1000, 3),
+                metadata={
+                    "steps": self.context.current_step,
+                    "status": self.context.status.value,
+                    "messages": len(self.context.messages),
+                },
+            )
         )
 
         return self.context

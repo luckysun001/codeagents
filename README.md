@@ -191,6 +191,37 @@ print(orchestrator.get_workflow_summary(result))
 
 ---
 
+## 执行可观测性（Tracing）
+
+框架内置零依赖的执行追踪：结构化事件流 + span 耗时统计，默认关闭（不传 tracer 时行为与开销不变）。
+
+> 记录事件类型：Agent 运行起止、每步思考、每次 LLM 调用（模型/token）、每次工具调用（参数/是否出错）、任务起止/失败、工作流起止。整条链路共享同一个 `trace_id`。
+
+```python
+from codeagents import Orchestrator, Tracer, EventType
+
+tracer = Tracer()                      # 事件收集器（线程安全）
+orch = Orchestrator(tracer=tracer)
+orch.register_agent(agent)             # tracer 自动注入到 agent，打通全链路
+orch.run_workflow(workflow)
+
+# 1) 订阅事件流（如打印 / 转发日志系统）
+tracer.subscribe(lambda event: print(event.event_type.value, event.duration_ms))
+# tracer.unsubscribe(callback)
+
+# 2) 过滤查询
+llm_calls = tracer.events(event_type=EventType.LLM_CALL)
+failed = [e for e in tracer.events() if e.error]
+
+# 3) 导出与汇总
+print(tracer.summary())                # 事件计数 / 错误数 / 各类型耗时统计
+json_str = tracer.to_json()            # JSON 导出
+```
+
+不依赖编排器时，Agent 也能单独追踪：`CodeAgent(..., tracer=tracer)`。`NullTracer` 为空实现，可用于显式关闭。
+
+---
+
 ## 运行测试
 
 ```bash

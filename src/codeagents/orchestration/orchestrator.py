@@ -1,11 +1,13 @@
 """多智能体调度器"""
 
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
 from ..core.agent import BaseAgent
+from ..observability import NULL_TRACER, EventType, TraceEvent, Tracer
 from .message_bus import MessageBus, SharedContext
 
 
@@ -64,9 +66,11 @@ class Orchestrator:
         self,
         message_bus: Optional[MessageBus] = None,
         shared_context: Optional[SharedContext] = None,
+        tracer: Optional[Tracer] = None,
     ):
         self.message_bus = message_bus or MessageBus()
         self.shared_context = shared_context or SharedContext()
+        self.tracer = tracer or NULL_TRACER
         self.agents: Dict[str, BaseAgent] = {}
         self.current_workflow: Optional[Workflow] = None
         self._callbacks: Dict[str, List[Callable]] = {
@@ -87,8 +91,10 @@ class Orchestrator:
             callback(*args, **kwargs)
 
     def register_agent(self, agent: BaseAgent):
-        """注册智能体"""
+        """注册智能体（编排器配置了 tracer 时自动注入，统一链路追踪）"""
         self.agents[agent.agent_id] = agent
+        if self.tracer is not NULL_TRACER and getattr(agent, "tracer", None) is NULL_TRACER:
+            agent.tracer = self.tracer
 
         # 让智能体订阅消息总线
         def on_message(message):
@@ -146,21 +152,54 @@ class Orchestrator:
         """运行单个任务"""
         task.status = TaskStatus.RUNNING
         task.started_at = datetime.now()
+        started = time.perf_counter()
         self._emit("on_task_start", task)
+        trace_id = self.current_workflow.metadata.get("trace_id") if self.current_workflow else None
+        self.tracer.emit(
+            TraceEvent(
+                event_type=EventType.TASK_START,
+                name=task.description[:80],
+                task_id=task.task_id,
+                agent_id=task.assigned_agent_id,
+                trace_id=trace_id,
+            )
+        )
 
         try:
             agent = self.get_agent(task.assigned_agent_id)
             if not agent:
                 raise ValueError(f"Agent '{task.assigned_agent_id}' not found")
 
+            agent.trace_id = trace_id
             context = agent.run(task.description)
             task.result = context
             task.status = TaskStatus.COMPLETED
+            self.tracer.emit(
+                TraceEvent(
+                    event_type=EventType.TASK_COMPLETE,
+                    name=task.description[:80],
+                    task_id=task.task_id,
+                    agent_id=task.assigned_agent_id,
+                    trace_id=trace_id,
+                    duration_ms=round((time.perf_counter() - started) * 1000, 3),
+                )
+            )
             self._emit("on_task_complete", task)
 
         except Exception as e:
             task.status = TaskStatus.FAILED
             task.error = str(e)
+            self.tracer.emit(
+                TraceEvent(
+                    event_type=EventType.TASK_FAILED,
+                    name=task.description[:80],
+                    task_id=task.task_id,
+                    agent_id=task.assigned_agent_id,
+                    trace_id=trace_id,
+                    duration_ms=round((time.perf_counter() - started) * 1000, 3),
+                    error=str(e),
+                )
+            )
             self._emit("on_task_failed", task)
 
         task.completed_at = datetime.now()
@@ -183,15 +222,38 @@ class Orchestrator:
         return ready
 
     def run_workflow(self, workflow: Workflow) -> Workflow:
-        """运行工作流"""
-        if workflow.mode == ExecutionMode.SEQUENTIAL:
-            return self._run_sequential(workflow)
-        elif workflow.mode == ExecutionMode.PARALLEL:
-            return self._run_parallel(workflow)
-        elif workflow.mode == ExecutionMode.PIPELINE:
-            return self._run_pipeline(workflow)
-        else:
-            raise ValueError(f"Unsupported mode: {workflow.mode}")
+        """运行工作流（记录起止 span，整条链路共享 trace_id）"""
+        workflow.metadata["trace_id"] = self.tracer.new_trace_id()
+        started = time.perf_counter()
+        self.tracer.emit(
+            TraceEvent(
+                event_type=EventType.WORKFLOW_START,
+                name=workflow.name,
+                trace_id=workflow.metadata["trace_id"],
+                metadata={"mode": workflow.mode.value, "tasks": len(workflow.tasks)},
+            )
+        )
+        try:
+            if workflow.mode == ExecutionMode.SEQUENTIAL:
+                return self._run_sequential(workflow)
+            elif workflow.mode == ExecutionMode.PARALLEL:
+                return self._run_parallel(workflow)
+            elif workflow.mode == ExecutionMode.PIPELINE:
+                return self._run_pipeline(workflow)
+            else:
+                raise ValueError(f"Unsupported mode: {workflow.mode}")
+        finally:
+            summary = self.get_workflow_summary(workflow)
+            self.tracer.emit(
+                TraceEvent(
+                    event_type=EventType.WORKFLOW_COMPLETE,
+                    name=workflow.name,
+                    trace_id=workflow.metadata["trace_id"],
+                    duration_ms=round((time.perf_counter() - started) * 1000, 3),
+                    error=summary["failed"] and f"{summary['failed']} task(s) failed" or None,
+                    metadata=summary,
+                )
+            )
 
     def _run_sequential(self, workflow: Workflow) -> Workflow:
         """顺序执行"""

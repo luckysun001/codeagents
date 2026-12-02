@@ -18,6 +18,9 @@ from .memory.memory import Memory
 # 模型
 from .models.llm import AnthropicLLM, BaseLLM, DoubaoLLM, OpenAICompatibleLLM, OpenAILLM, QwenLLM, get_llm
 
+# 可观测性
+from .observability import NULL_TRACER, EventType, NullTracer, TraceEvent, Tracer
+
 # 编排
 from .orchestration.message_bus import MessageBus, MessagePriority, SharedContext
 from .orchestration.orchestrator import ExecutionMode, Orchestrator, Task, TaskStatus, Workflow
@@ -97,4 +100,10 @@ __all__ = [
     "Workflow",
     "ExecutionMode",
     "TaskStatus",
+    # 可观测性
+    "Tracer",
+    "NullTracer",
+    "NULL_TRACER",
+    "TraceEvent",
+    "EventType",
 ]

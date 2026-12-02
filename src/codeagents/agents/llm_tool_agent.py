@@ -5,6 +5,7 @@ from typing import List
 from ..core.agent import BaseAgent
 from ..core.schema import ToolCall, ToolResult
 from ..models.llm import BaseLLM
+from ..observability import EventType
 
 
 class LLMToolAgent(BaseAgent):
@@ -41,11 +42,21 @@ class LLMToolAgent(BaseAgent):
         """思考：调用LLM决定下一步"""
         messages = self.get_messages()
         tools = self.tool_registry.to_openai_format()
+        model = getattr(self.llm, "model", None) if self.llm else None
+        trace_id = self.context.metadata.get("trace_id") if self.context else None
 
-        if tools:
-            response = self.llm.chat_with_tools(messages, tools)
-        else:
-            response = self.llm.chat(messages)
+        with self.tracer.span(
+            EventType.LLM_CALL,
+            name=self.name,
+            agent_id=self.agent_id,
+            trace_id=trace_id,
+            metadata={"model": model, "with_tools": bool(tools)},
+        ) as span:
+            if tools:
+                response = self.llm.chat_with_tools(messages, tools)
+            else:
+                response = self.llm.chat(messages)
+            span.metadata["usage"] = response.get("usage")
 
         self._last_response = response
         return response["content"] or ""
