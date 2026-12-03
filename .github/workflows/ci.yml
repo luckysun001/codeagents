@@ -22,7 +22,9 @@ jobs:
       - name: 安装依赖
         run: pip install -e ".[dev]"
       - name: 安装 Lint 工具
-        run: pip install "black==24.4.2" "isort==5.13.2" "ruff==0.6.9" "mypy==1.11.2"
+        # types-requests：examples 里 import 了 requests，CI 环境若无存根
+        # 会让 mypy 报 import-untyped 而失败（本地因 requests 自带内联类型而看不出来）
+        run: pip install "black==24.4.2" "isort==5.13.2" "ruff==0.6.9" "mypy==1.11.2" "types-requests"
       - name: Lint (ruff)
         run: ruff check .
       - name: 格式检查 (black)
