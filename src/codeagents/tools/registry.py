@@ -14,7 +14,7 @@ class ToolParameter:
     type: str
     description: str
     required: bool = True
-    default: Any = None
+    default: Optional[Any] = None
 
 
 @dataclass
@@ -24,7 +24,7 @@ class ToolDefinition:
     name: str
     description: str
     parameters: List[ToolParameter] = field(default_factory=list)
-    function: Callable = None
+    function: Optional[Callable] = None
     category: str = "general"
 
     def to_openai_format(self) -> Dict[str, Any]:
@@ -121,7 +121,7 @@ class ToolRegistry:
         """注册工具"""
         self._tools[tool_def.name] = tool_def
 
-    def register_function(self, func: Callable, name: str = None, description: str = ""):
+    def register_function(self, func: Callable, name: Optional[str] = None, description: str = ""):
         """直接注册函数"""
         tool = Tool(name=name, description=description)
         self.register(tool(func))
@@ -146,6 +146,8 @@ class ToolRegistry:
         tool = self.get_tool(name)
         if not tool:
             raise ValueError(f"Tool '{name}' not found")
+        if tool.function is None:
+            raise RuntimeError(f"Tool '{name}' 未绑定可调用对象")
 
         try:
             return tool.function(**arguments)
@@ -167,6 +169,6 @@ class ToolRegistry:
 
 
 # 便捷装饰器
-def tool(name: str = None, description: str = "", category: str = "general"):
+def tool(name: Optional[str] = None, description: str = "", category: str = "general"):
     """装饰器：将函数注册为工具"""
     return Tool(name=name, description=description, category=category)

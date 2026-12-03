@@ -85,9 +85,9 @@ class BaseAgent(ABC):
         role: Role,
         content: str,
         message_type: MessageType = MessageType.TEXT,
-        tool_calls: List[ToolCall] = None,
-        tool_result: ToolResult = None,
-        metadata: Dict[str, Any] = None,
+        tool_calls: Optional[List[ToolCall]] = None,
+        tool_result: Optional[ToolResult] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> Message:
         """添加消息到上下文"""
         message = Message(
@@ -98,14 +98,24 @@ class BaseAgent(ABC):
             tool_result=tool_result,
             metadata=metadata or {},
         )
-        self.context.messages.append(message)
+        self._require_context().messages.append(message)
         self._emit("on_message", message)
         return message
 
     def set_status(self, status: AgentStatus):
         """设置智能体状态"""
-        self.context.status = status
+        self._require_context().status = status
         self._emit("on_status_change", status)
+
+    def _require_context(self) -> AgentContext:
+        """返回已初始化的上下文。
+
+        ``context`` 在 ``init_context()`` 之前是 None，内部方法假定此时已初始化。
+        统一在这里判空，既避免每处重复 if，也让类型检查知道返回值非 Optional。
+        """
+        if self.context is None:
+            raise RuntimeError("Context not initialized. Call init_context() first.")
+        return self.context
 
     @abstractmethod
     def think(self) -> str:
@@ -124,10 +134,9 @@ class BaseAgent(ABC):
 
     def step(self) -> bool:
         """执行一步，返回是否应该继续"""
-        if not self.context:
-            raise RuntimeError("Context not initialized. Call init_context() first.")
+        ctx = self._require_context()
 
-        if self.context.current_step >= self.context.max_steps:
+        if ctx.current_step >= ctx.max_steps:
             self.set_status(AgentStatus.FINISHED)
             return False
 
@@ -138,15 +147,15 @@ class BaseAgent(ABC):
             EventType.AGENT_STEP,
             name=self.name,
             agent_id=self.agent_id,
-            trace_id=self.context.metadata.get("trace_id"),
-            metadata={"step": self.context.current_step, "phase": "think"},
+            trace_id=ctx.metadata.get("trace_id"),
+            metadata={"step": ctx.current_step, "phase": "think"},
         ):
             thinking_result = self.think()
         self.add_message(
             Role.ASSISTANT,
             thinking_result,
             MessageType.THINKING,
-            metadata={"step": self.context.current_step},
+            metadata={"step": ctx.current_step},
         )
 
         # 解析工具调用
@@ -165,7 +174,7 @@ class BaseAgent(ABC):
                 EventType.TOOL_CALL,
                 name=tool_call.name,
                 agent_id=self.agent_id,
-                trace_id=self.context.metadata.get("trace_id"),
+                trace_id=ctx.metadata.get("trace_id"),
                 metadata={"arguments": tool_call.arguments},
             ) as span:
                 result = self.execute_tool_call(tool_call)
@@ -180,21 +189,22 @@ class BaseAgent(ABC):
                 metadata={"tool_name": result.name},
             )
 
-        self.context.current_step += 1
+        ctx.current_step += 1
         return True
 
     def run(self, task: str) -> AgentContext:
         """运行智能体直到完成"""
         started = time.perf_counter()
         self.init_context(task)
+        ctx = self._require_context()
 
         while self.step():
             pass
 
         # 保存到记忆
         self.memory.add_conversation(
-            conversation_id=self.context.id if hasattr(self.context, "id") else self.agent_id,
-            messages=[m.to_dict() for m in self.context.messages],
+            conversation_id=ctx.id if hasattr(ctx, "id") else self.agent_id,
+            messages=[m.to_dict() for m in ctx.messages],
             metadata={"task": task},
         )
 
@@ -203,23 +213,23 @@ class BaseAgent(ABC):
                 event_type=EventType.AGENT_RUN_END,
                 name=self.name,
                 agent_id=self.agent_id,
-                trace_id=self.context.metadata.get("trace_id"),
+                trace_id=ctx.metadata.get("trace_id"),
                 duration_ms=round((time.perf_counter() - started) * 1000, 3),
                 metadata={
-                    "steps": self.context.current_step,
-                    "status": self.context.status.value,
-                    "messages": len(self.context.messages),
+                    "steps": ctx.current_step,
+                    "status": ctx.status.value,
+                    "messages": len(ctx.messages),
                 },
             )
         )
 
-        return self.context
+        return ctx
 
     def get_messages(self) -> List[Dict[str, Any]]:
         """获取格式化的消息列表供LLM使用"""
-        messages = []
-        for msg in self.context.messages:
-            if msg.type == MessageType.TOOL_RESULT:
+        messages: List[Dict[str, Any]] = []
+        for msg in self._require_context().messages:
+            if msg.type == MessageType.TOOL_RESULT and msg.tool_result is not None:
                 messages.append(
                     {
                         "role": "tool",

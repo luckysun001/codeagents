@@ -4,6 +4,8 @@
 execute_tool_call 与实例化逻辑（这些具体实现未被 MockAgent 基类测试覆盖）。
 """
 
+import pytest
+
 from codeagents.agents.code_agent import CodeAgent, PlanningAgent, ReviewAgent
 from codeagents.core.schema import ToolCall
 from codeagents.models.llm import BaseLLM
@@ -35,7 +37,10 @@ def test_planning_agent_think():
 def test_planning_agent_parse_and_execute():
     agent = PlanningAgent(agent_id="p2", llm=FakeLLM())
     assert agent.parse_tool_calls("anything") == []
-    assert agent.execute_tool_call(ToolCall(id="x", name="y", arguments={})) is None
+    # 规划智能体不使用工具：早先这里 return None（与 -> ToolResult 注解矛盾，
+    # 下游 result.is_error 会 AttributeError），现在显式抛 NotImplementedError
+    with pytest.raises(NotImplementedError):
+        agent.execute_tool_call(ToolCall(id="x", name="y", arguments={}))
 
 
 def test_review_agent_think():

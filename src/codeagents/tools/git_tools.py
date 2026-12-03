@@ -1,6 +1,7 @@
 """Git工具"""
 
 import subprocess
+from typing import Optional
 
 from ..tools.registry import ToolRegistry, tool
 
@@ -82,7 +83,7 @@ def git_commit(message: str, cwd: str = ".") -> str:
 
 
 @tool(name="git_branch", description="创建或查看分支", category="git")
-def git_branch(name: str = None, cwd: str = ".") -> str:
+def git_branch(name: Optional[str] = None, cwd: str = ".") -> str:
     """创建或查看分支"""
     cmd = ["git", "branch"]
     if name:

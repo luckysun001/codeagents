@@ -24,7 +24,7 @@ class BusMessage:
     message_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     receiver_id: Optional[str] = None  # None = 广播
     topic: str = "general"
-    content: Any = None
+    content: Optional[Any] = None
     priority: MessagePriority = MessagePriority.NORMAL
     timestamp: datetime = field(default_factory=datetime.now)
     metadata: Dict[str, Any] = field(default_factory=dict)
@@ -61,7 +61,7 @@ class MessageBus:
         receiver_id: Optional[str] = None,
         topic: str = "general",
         priority: MessagePriority = MessagePriority.NORMAL,
-        metadata: Dict[str, Any] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> BusMessage:
         """发布消息"""
         message = BusMessage(
@@ -139,7 +139,7 @@ class SharedContext:
         self._data: Dict[str, Any] = {}
         self._locks: Dict[str, bool] = {}
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: str, default: Optional[Any] = None) -> Any:
         """获取数据"""
         return self._data.get(key, default)
 

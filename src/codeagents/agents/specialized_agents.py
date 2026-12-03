@@ -1,5 +1,7 @@
 """扩展角色 Agent：架构设计 / Bug 定位 / 文档生成"""
 
+from typing import Optional
+
 from ..models.llm import BaseLLM
 from .llm_tool_agent import LLMToolAgent
 
@@ -22,7 +24,7 @@ class ArchitectAgent(LLMToolAgent):
         self,
         agent_id: str,
         name: str = "Architect",
-        llm: BaseLLM = None,
+        llm: Optional[BaseLLM] = None,
         **kwargs,
     ):
         super().__init__(
@@ -52,7 +54,7 @@ class DebuggerAgent(LLMToolAgent):
         self,
         agent_id: str,
         name: str = "Debugger",
-        llm: BaseLLM = None,
+        llm: Optional[BaseLLM] = None,
         **kwargs,
     ):
         super().__init__(
@@ -82,7 +84,7 @@ class DocumenterAgent(LLMToolAgent):
         self,
         agent_id: str,
         name: str = "Documenter",
-        llm: BaseLLM = None,
+        llm: Optional[BaseLLM] = None,
         **kwargs,
     ):
         super().__init__(

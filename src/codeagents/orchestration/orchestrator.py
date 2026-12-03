@@ -39,7 +39,7 @@ class Task:
     description: str
     assigned_agent_id: Optional[str] = None
     status: TaskStatus = TaskStatus.PENDING
-    result: Any = None
+    result: Optional[Any] = None
     error: Optional[str] = None
     dependencies: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
@@ -115,8 +115,8 @@ class Orchestrator:
         self,
         description: str,
         assigned_agent_id: Optional[str] = None,
-        dependencies: List[str] = None,
-        metadata: Dict[str, Any] = None,
+        dependencies: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> Task:
         """创建任务"""
         import uuid
@@ -133,7 +133,7 @@ class Orchestrator:
     def create_workflow(
         self,
         name: str,
-        tasks: List[Task] = None,
+        tasks: Optional[List[Task]] = None,
         mode: ExecutionMode = ExecutionMode.SEQUENTIAL,
     ) -> Workflow:
         """创建工作流"""
@@ -166,6 +166,8 @@ class Orchestrator:
         )
 
         try:
+            if task.assigned_agent_id is None:
+                raise ValueError(f"Task '{task.task_id}' 未指定执行智能体")
             agent = self.get_agent(task.assigned_agent_id)
             if not agent:
                 raise ValueError(f"Agent '{task.assigned_agent_id}' not found")
@@ -272,7 +274,7 @@ class Orchestrator:
         """并行执行"""
         import concurrent.futures
 
-        completed = set()
+        completed: set[str] = set()
         while len(completed) < len(workflow.tasks):
             ready = [t for t in self._get_ready_tasks(workflow) if t.task_id not in completed]
             if not ready:

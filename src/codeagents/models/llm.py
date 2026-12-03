@@ -3,7 +3,7 @@
 import json
 import os
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 
 class BaseLLM(ABC):
@@ -40,7 +40,8 @@ class OpenAILLM(BaseLLM):
         base_url: Optional[str] = None,
     ):
         super().__init__(model, api_key, base_url)
-        self._client = None
+        # 底层 SDK 类型依赖可选包，这里显式标 Any，避免 mypy 推断成 None
+        self._client: Any = None
         self._init_client()
 
     def _init_client(self):
@@ -161,7 +162,8 @@ class AnthropicLLM(BaseLLM):
         api_key: Optional[str] = None,
     ):
         super().__init__(model, api_key)
-        self._client = None
+        # 底层 SDK 类型依赖可选包，这里显式标 Any，避免 mypy 推断成 None
+        self._client: Any = None
         self._init_client()
 
     def _init_client(self):
@@ -317,4 +319,4 @@ def get_llm(provider: str = "openai", **kwargs) -> BaseLLM:
     if provider not in providers:
         raise ValueError(f"Unknown provider: {provider}. Available: {list(providers.keys())}")
 
-    return providers[provider](**kwargs)
+    return cast(BaseLLM, providers[provider](**kwargs))

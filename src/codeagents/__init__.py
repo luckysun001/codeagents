@@ -1,5 +1,7 @@
 """CodeAgents - 面向代码的轻量级多智能体框架"""
 
+from typing import Optional
+
 __version__ = "0.1.0"
 __author__ = "CodeAgents Team"
 
@@ -33,7 +35,7 @@ from .tools.git_tools import get_git_tools
 from .tools.registry import Tool, ToolRegistry, tool
 
 
-def create_tool_registry(include: list = None) -> ToolRegistry:
+def create_tool_registry(include: Optional[list] = None) -> ToolRegistry:
     """创建工具注册表
 
     Args:

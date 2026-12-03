@@ -1,6 +1,6 @@
 """代码智能体实现"""
 
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from ..core.agent import BaseAgent
 from ..core.schema import ToolCall, ToolResult
@@ -26,8 +26,8 @@ class CodeAgent(LLMToolAgent):
         agent_id: str,
         name: str = "CodeAgent",
         description: str = "专注于代码任务的智能体",
-        llm: BaseLLM = None,
-        system_prompt: str = None,
+        llm: Optional[BaseLLM] = None,
+        system_prompt: Optional[str] = None,
         **kwargs,
     ):
         super().__init__(
@@ -58,7 +58,7 @@ class PlanningAgent(BaseAgent):
         self,
         agent_id: str,
         name: str = "Planner",
-        llm: BaseLLM = None,
+        llm: Optional[BaseLLM] = None,
         **kwargs,
     ):
         super().__init__(
@@ -69,10 +69,14 @@ class PlanningAgent(BaseAgent):
             **kwargs,
         )
         self.llm = llm
-        self._last_response = None
+        self._last_response: Optional[Dict[str, Any]] = None
 
     def think(self) -> str:
         messages = self.get_messages()
+        if self.llm is None:
+            raise RuntimeError(
+                f"{self.name} 未配置 LLM：请通过 llm=... 传入模型实例，" "或设置对应服务的 API Key 后重试"
+            )
         response = self.llm.chat(messages)
         self._last_response = response
         return response["content"] or ""
@@ -81,7 +85,7 @@ class PlanningAgent(BaseAgent):
         return []  # 规划智能体不使用工具
 
     def execute_tool_call(self, tool_call: ToolCall) -> ToolResult:
-        pass  # 不需要实现
+        raise NotImplementedError("规划智能体不执行工具调用")
 
 
 class ReviewAgent(BaseAgent):
@@ -102,7 +106,7 @@ class ReviewAgent(BaseAgent):
         self,
         agent_id: str,
         name: str = "Reviewer",
-        llm: BaseLLM = None,
+        llm: Optional[BaseLLM] = None,
         **kwargs,
     ):
         super().__init__(
@@ -113,10 +117,14 @@ class ReviewAgent(BaseAgent):
             **kwargs,
         )
         self.llm = llm
-        self._last_response = None
+        self._last_response: Optional[Dict[str, Any]] = None
 
     def think(self) -> str:
         messages = self.get_messages()
+        if self.llm is None:
+            raise RuntimeError(
+                f"{self.name} 未配置 LLM：请通过 llm=... 传入模型实例，" "或设置对应服务的 API Key 后重试"
+            )
         response = self.llm.chat(messages)
         self._last_response = response
         return response["content"] or ""
@@ -125,4 +133,4 @@ class ReviewAgent(BaseAgent):
         return []
 
     def execute_tool_call(self, tool_call: ToolCall) -> ToolResult:
-        pass
+        raise NotImplementedError("审查智能体不执行工具调用")

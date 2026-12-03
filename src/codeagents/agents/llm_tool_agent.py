@@ -1,6 +1,6 @@
 """带工具调用能力的 LLM Agent 基类"""
 
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from ..core.agent import BaseAgent
 from ..core.schema import ToolCall, ToolResult
@@ -24,8 +24,8 @@ class LLMToolAgent(BaseAgent):
         agent_id: str,
         name: str = "LLMAgent",
         description: str = "",
-        llm: BaseLLM = None,
-        system_prompt: str = None,
+        llm: Optional[BaseLLM] = None,
+        system_prompt: Optional[str] = None,
         **kwargs,
     ):
         super().__init__(
@@ -36,10 +36,14 @@ class LLMToolAgent(BaseAgent):
             **kwargs,
         )
         self.llm = llm
-        self._last_response = None
+        self._last_response: Optional[Dict[str, Any]] = None
 
     def think(self) -> str:
         """思考：调用LLM决定下一步"""
+        if self.llm is None:
+            raise RuntimeError(
+                f"{self.name} 未配置 LLM：请通过 llm=... 传入模型实例，" "或设置对应服务的 API Key 后重试"
+            )
         messages = self.get_messages()
         tools = self.tool_registry.to_openai_format()
         model = getattr(self.llm, "model", None) if self.llm else None

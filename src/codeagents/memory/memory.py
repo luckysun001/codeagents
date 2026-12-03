@@ -66,7 +66,7 @@ class Memory:
         self,
         conversation_id: str,
         messages: List[Dict[str, Any]],
-        metadata: Dict[str, Any] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ):
         """添加或更新对话记录"""
         if conversation_id in self.conversations:
@@ -97,7 +97,7 @@ class Memory:
                 results.append(conv)
         return results[:limit]
 
-    def remember(self, key: str, value: Any, importance: float = 0.5, metadata: Dict[str, Any] = None):
+    def remember(self, key: str, value: Any, importance: float = 0.5, metadata: Optional[Dict[str, Any]] = None):
         """添加长期记忆"""
         self.knowledge[key] = MemoryItem(
             key=key,
