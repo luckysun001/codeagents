@@ -58,7 +58,8 @@ max-line-length = 120
 extend-ignore = ["E203", "W503"]
 
 [tool.mypy]
-python_version = "3.9"
+# 与 [project].requires-python 保持一致：项目不支持 3.9
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
@@ -67,6 +68,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+# src 布局：把 src 加入 sys.path，使 `git clone && pytest` 无需先 pip install -e . 即可跑通
+pythonpath = ["src"]
 addopts = ["-v"]
 
 [tool.isort]
