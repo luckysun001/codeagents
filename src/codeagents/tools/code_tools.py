@@ -1,5 +1,6 @@
 """代码执行工具"""
 
+import importlib.util
 import logging
 import shlex
 import subprocess
@@ -8,6 +9,33 @@ import sys
 from ..tools.registry import ToolRegistry, tool
 
 logger = logging.getLogger(__name__)
+
+
+def _python_executable() -> str:
+    """返回当前解释器路径。
+
+    不能用裸 ``"python"``：只提供 ``python3`` 的系统（多数 Linux 镜像、部分 macOS）
+    上它直接不存在，``subprocess`` 会抛 FileNotFoundError。
+    """
+    return sys.executable or "python"
+
+
+def _module_available(module: str) -> bool:
+    """模块能否被当前解释器加载。
+
+    既然子进程用的就是当前解释器（见 :func:`_python_executable`），这里查到的
+    结果就是子进程的事实，不必先启动一个注定失败的进程再靠报错文本猜。
+    """
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        # 父包缺失（"a.b" 形式）或 __spec__ 为 None 时 find_spec 会抛，按不可用处理
+        return False
+
+
+def _missing_dependency(module: str) -> str:
+    """依赖缺失时的统一提示文本。"""
+    return f"Warning: {module} not installed. Install with: pip install {module}"
 
 
 @tool(name="execute_python", description="执行Python代码", category="code")
@@ -93,8 +121,12 @@ def run_pytest(path: str = "tests", args: str = "-v", timeout: int = 120) -> str
         args: 追加给 pytest 的参数字符串，按 shell 规则切分，默认 -v。
         timeout: 超时秒数，默认 120；测试套件较大时需上调，否则会拿到超时错误而非结果。
     """
+    if not _module_available("pytest"):
+        # pytest 缺失时 python -m pytest 的返回码也是 1，不先拦会被误读成"测试失败"
+        return _missing_dependency("pytest")
+
     try:
-        cmd = ["python", "-m", "pytest", path, *shlex.split(args)]
+        cmd = [_python_executable(), "-m", "pytest", path, *shlex.split(args)]
         result = subprocess.run(
             cmd,
             shell=False,
@@ -122,9 +154,12 @@ def check_pep8(path: str) -> str:
     Args:
         path: 要检查的文件或目录，可传单个 .py 文件。
     """
+    if not _module_available("flake8"):
+        return _missing_dependency("flake8")
+
     try:
         result = subprocess.run(
-            ["python", "-m", "flake8", path, "--max-line-length=120"],
+            [_python_executable(), "-m", "flake8", path, "--max-line-length=120"],
             capture_output=True,
             text=True,
         )
@@ -133,9 +168,6 @@ def check_pep8(path: str) -> str:
             return "PEP8 check passed! No issues found."
         else:
             return f"PEP8 issues found:\n{result.stdout}\n{result.stderr}"
-    except FileNotFoundError:
-        logger.debug("flake8 未安装，跳过 PEP8 检查")
-        return "Warning: flake8 not installed. Install with: pip install flake8"
     except Exception as e:
         logger.warning("check_pep8 failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error checking PEP8: {e}"
@@ -148,9 +180,12 @@ def check_type_hints(path: str) -> str:
     Args:
         path: 要检查的文件或目录，可传单个 .py 文件。
     """
+    if not _module_available("mypy"):
+        return _missing_dependency("mypy")
+
     try:
         result = subprocess.run(
-            ["python", "-m", "mypy", path, "--ignore-missing-imports"],
+            [_python_executable(), "-m", "mypy", path, "--ignore-missing-imports"],
             capture_output=True,
             text=True,
         )
@@ -159,9 +194,6 @@ def check_type_hints(path: str) -> str:
             return "Type check passed! No type errors found."
         else:
             return f"Type errors found:\n{result.stdout}\n{result.stderr}"
-    except FileNotFoundError:
-        logger.debug("mypy 未安装，跳过类型检查")
-        return "Warning: mypy not installed. Install with: pip install mypy"
     except Exception as e:
         logger.warning("check_type_hints failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error checking types: {e}"
