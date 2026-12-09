@@ -23,9 +23,28 @@
 ### 工具系统
 - 装饰器 + 注册表模式，支持自动生成 function calling 格式
 - 内置 19 个工具：文件操作（6 个）、代码分析（5 个）、Git 操作（8 个）
+- 参数说明取自函数 docstring 的 Google 风格 `Args:` 段，同时供 pydoc、IDE 提示与
+  模型调用使用；缺少 docstring 的第三方工具会退回 `Parameter: <name>` 占位文本
 - 支持自定义工具注册
 - **MCP 双向互通**：这 19 个工具可作为 MCP Server 被外部客户端挂载，
   也能把外部 MCP Server 的工具当作本地工具使用
+
+自定义工具这样写，参数说明会自动进入 OpenAI function 定义与 MCP `inputSchema`：
+
+```python
+from codeagents.tools.registry import tool
+
+
+@tool(name="count_lines", description="统计文件行数", category="file")
+def count_lines(path: str, skip_blank: bool = True) -> str:
+    """统计文本文件的行数。
+
+    Args:
+        path: 文件路径，绝对路径或相对当前工作目录。
+        skip_blank: 是否跳过空行，默认 True。
+    """
+    ...
+```
 
 ### MCP 集成
 - `codeagents mcp list` — 打印可被挂载的工具清单（JSON Schema + 危险注解）
@@ -99,6 +118,8 @@ codeagents/
 │   │   └── memory.py         # JSON 文件记忆
 │   ├── tools/                # 工具集（共 19 个）
 │   │   ├── registry.py       # 工具注册表（装饰器模式）
+│   │   ├── docstrings.py     # 从 docstring 的 Args 段提取参数说明
+│   │   ├── mcp.py            # MCP 客户端与 schema 转换的统一入口
 │   │   ├── mcp_schema.py     # 工具定义 ↔ MCP JSON Schema 转换、危险注解
 │   │   ├── mcp_server.py     # 把内置工具导出为 MCP Server（stdio）
 │   │   ├── mcp_client.py     # 挂载外部 MCP Server 的工具
@@ -123,6 +144,8 @@ codeagents/
     ├── test_mcp_server.py    # MCP Server 导出测试（SDK 内存传输）
     ├── test_mcp_client.py    # MCP 客户端挂载测试（真起 stdio 子进程）
     ├── test_specialized_agents.py # Architect/Debugger/Documenter 测试
+    ├── test_docstrings.py    # docstring Args 段解析测试
+    ├── test_param_descriptions.py # 内置工具参数说明完整性测试
     └── test_tools.py         # 工具系统测试
 ```
 

@@ -12,7 +12,12 @@ logger = logging.getLogger(__name__)
 
 @tool(name="execute_python", description="执行Python代码", category="code")
 def execute_python(code: str, timeout: int = 30) -> str:
-    """执行Python代码"""
+    """在独立子进程里执行一段 Python 代码，返回 stdout/stderr 与返回码。
+
+    Args:
+        code: Python 源码字符串，等价于 `python -c <code>`；不保留跨次调用的变量与导入。
+        timeout: 超时秒数，默认 30；超时只返回错误文本，不会强杀父进程或留下悬挂子进程。
+    """
     try:
         result = subprocess.run(
             [sys.executable, "-c", code],
@@ -43,10 +48,15 @@ def execute_python(code: str, timeout: int = 30) -> str:
     category="code",
 )
 def execute_command(command: str, cwd: str = ".", timeout: int = 60) -> str:
-    """执行Shell命令。
+    """执行 Shell 命令，返回 stdout/stderr 与返回码。
 
-    安全提示：本工具通过 ``shell=True`` 运行调用方提供的任意命令，存在命令注入风险，
+    安全提示：本工具通过 `shell=True` 运行调用方提供的任意命令，存在命令注入风险，
     仅应在可信、隔离的本地环境中由 Agent 自主使用，切勿将其暴露给不可信输入或公网服务。
+
+    Args:
+        command: 要执行的命令原文，交给系统 shell 解释，可用管道、重定向与 && 等语法。
+        cwd: 命令的工作目录，默认当前目录；目录不存在时会执行失败。
+        timeout: 超时秒数，默认 60。
     """
     try:
         result = subprocess.run(
@@ -76,7 +86,13 @@ def execute_command(command: str, cwd: str = ".", timeout: int = 60) -> str:
 
 @tool(name="run_pytest", description="运行pytest测试", category="code")
 def run_pytest(path: str = "tests", args: str = "-v", timeout: int = 120) -> str:
-    """运行pytest测试"""
+    """运行 pytest 并返回完整测试输出。
+
+    Args:
+        path: 测试文件或目录，默认 tests。
+        args: 追加给 pytest 的参数字符串，按 shell 规则切分，默认 -v。
+        timeout: 超时秒数，默认 120；测试套件较大时需上调，否则会拿到超时错误而非结果。
+    """
     try:
         cmd = ["python", "-m", "pytest", path, *shlex.split(args)]
         result = subprocess.run(
@@ -101,7 +117,11 @@ def run_pytest(path: str = "tests", args: str = "-v", timeout: int = 120) -> str
 
 @tool(name="check_pep8", description="检查Python代码风格", category="code")
 def check_pep8(path: str) -> str:
-    """使用flake8检查代码风格"""
+    """用 flake8 检查代码风格（行宽上限 120）。
+
+    Args:
+        path: 要检查的文件或目录，可传单个 .py 文件。
+    """
     try:
         result = subprocess.run(
             ["python", "-m", "flake8", path, "--max-line-length=120"],
@@ -123,7 +143,11 @@ def check_pep8(path: str) -> str:
 
 @tool(name="check_type_hints", description="检查类型注解", category="code")
 def check_type_hints(path: str) -> str:
-    """使用mypy检查类型注解"""
+    """用 mypy 检查类型注解（忽略缺失的第三方存根）。
+
+    Args:
+        path: 要检查的文件或目录，可传单个 .py 文件。
+    """
     try:
         result = subprocess.run(
             ["python", "-m", "mypy", path, "--ignore-missing-imports"],

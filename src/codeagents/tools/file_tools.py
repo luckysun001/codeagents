@@ -10,7 +10,12 @@ logger = logging.getLogger(__name__)
 
 @tool(name="read_file", description="读取文件内容", category="file")
 def read_file(path: str, encoding: str = "utf-8") -> str:
-    """读取文件内容"""
+    """读取整个文本文件，返回带文件头的正文。
+
+    Args:
+        path: 文件路径，绝对路径或相对当前工作目录的路径。
+        encoding: 文件编码，默认 utf-8；读 GBK 等非 UTF-8 文件必须显式指定，否则会解码失败。
+    """
     if not os.path.exists(path):
         return f"Error: File not found: {path}"
 
@@ -25,7 +30,13 @@ def read_file(path: str, encoding: str = "utf-8") -> str:
 
 @tool(name="write_file", description="写入文件内容", category="file")
 def write_file(path: str, content: str, encoding: str = "utf-8") -> str:
-    """写入文件内容"""
+    """把文本写入文件，整文件覆盖。
+
+    Args:
+        path: 目标文件路径；父目录不存在时会自动创建。
+        content: 要写入的完整文本，会覆盖文件原有内容（不是追加）。
+        encoding: 写入编码，默认 utf-8。
+    """
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding=encoding) as f:
@@ -38,7 +49,12 @@ def write_file(path: str, content: str, encoding: str = "utf-8") -> str:
 
 @tool(name="list_dir", description="列出目录内容", category="file")
 def list_dir(path: str = ".", show_hidden: bool = False) -> str:
-    """列出目录内容"""
+    """列出目录下的直接子项，不递归。
+
+    Args:
+        path: 要列出的目录路径，默认当前目录。
+        show_hidden: 是否包含以点开头的隐藏文件与目录，默认 False。
+    """
     if not os.path.exists(path):
         return f"Error: Directory not found: {path}"
 
@@ -63,7 +79,11 @@ def list_dir(path: str = ".", show_hidden: bool = False) -> str:
 
 @tool(name="file_exists", description="检查文件是否存在", category="file")
 def file_exists(path: str) -> str:
-    """检查文件是否存在"""
+    """检查路径是否存在，并区分文件与目录。
+
+    Args:
+        path: 要检查的路径，文件或目录均可；不存在时不报错，只在结果里说明。
+    """
     exists = os.path.exists(path)
     is_dir = os.path.isdir(path) if exists else False
     return f"Path: {path}\nExists: {exists}\nIs Directory: {is_dir}"
@@ -71,7 +91,12 @@ def file_exists(path: str) -> str:
 
 @tool(name="search_files", description="在目录中搜索文件", category="file")
 def search_files(path: str = ".", pattern: str = "*.py") -> str:
-    """搜索文件"""
+    """按 glob 通配符递归查找文件。
+
+    Args:
+        path: 搜索起始目录，默认当前目录，会连同子目录一起搜索。
+        pattern: glob 通配符，如 `*.py`、`test_*.txt`；支持 `**` 递归展开。
+    """
     import glob
 
     try:
@@ -86,7 +111,13 @@ def search_files(path: str = ".", pattern: str = "*.py") -> str:
 
 @tool(name="grep_file", description="在文件中搜索内容", category="file")
 def grep_file(path: str, pattern: str, ignore_case: bool = True) -> str:
-    """在文件中搜索内容"""
+    """在单个文件内按正则逐行匹配，返回命中行及行号。
+
+    Args:
+        path: 要搜索的文件路径，只支持单文件；目录请先用 search_files 展开。
+        pattern: Python 正则表达式，不是字面量，特殊字符需自行转义。
+        ignore_case: 是否忽略大小写，默认 True。
+    """
     import re
 
     if not os.path.exists(path):

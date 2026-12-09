@@ -6,7 +6,24 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from .docstrings import parse_param_descriptions
+
 logger = logging.getLogger(__name__)
+
+#: 参数说明缺失时的兜底文本。模型看到它只能猜用途，所以内置工具不该出现这个前缀
+PLACEHOLDER_PARAM_DESCRIPTION = "Parameter: {}"
+
+
+def _summary_line(doc: str) -> str:
+    """取 docstring 首行作为工具简介。
+
+    补全 ``Args:`` 段之后，整段 docstring 不再适合当工具描述——模型会把参数
+    说明一起读成"这个工具是干什么的"。这里只取第一行非空文本。
+    """
+    for line in doc.splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
 
 
 @dataclass
@@ -86,6 +103,11 @@ class Tool:
     def __call__(self, func: Callable) -> ToolDefinition:
         tool_name = self.name or func.__name__
 
+        # 用 getdoc 而非 func.__doc__：它会去掉装饰器调用点带来的多余缩进，
+        # 否则 Args 段的缩进判断全部失效
+        doc = inspect.getdoc(func) or ""
+        described = parse_param_descriptions(doc)
+
         # 解析函数签名获取参数
         sig = inspect.signature(func)
         parameters = []
@@ -112,7 +134,8 @@ class Tool:
                 ToolParameter(
                     name=param_name,
                     type=param_type,
-                    description=f"Parameter: {param_name}",
+                    # 有 docstring 说明就用真实的，没有才退回占位文本
+                    description=described.get(param_name) or PLACEHOLDER_PARAM_DESCRIPTION.format(param_name),
                     required=required,
                     default=None if required else param.default,
                 )
@@ -120,7 +143,7 @@ class Tool:
 
         return ToolDefinition(
             name=tool_name,
-            description=self.description or func.__doc__ or "",
+            description=self.description or _summary_line(doc),
             parameters=parameters,
             function=func,
             category=self.category,
