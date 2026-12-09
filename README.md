@@ -24,6 +24,18 @@
 - 装饰器 + 注册表模式，支持自动生成 function calling 格式
 - 内置 19 个工具：文件操作（6 个）、代码分析（5 个）、Git 操作（8 个）
 - 支持自定义工具注册
+- **MCP 双向互通**：这 19 个工具可作为 MCP Server 被外部客户端挂载，
+  也能把外部 MCP Server 的工具当作本地工具使用
+
+### MCP 集成
+- `codeagents mcp list` — 打印可被挂载的工具清单（JSON Schema + 危险注解）
+- `codeagents mcp serve` — 以 stdio 启动 MCP Server，供 Claude Code / Cursor 等客户端挂载
+- `codeagents mcp serve --mount 'python -m other_mcp_server'` — 先挂载外部 MCP server 再一并导出，充当工具网关
+- 每个工具带 `readOnlyHint` / `destructiveHint` / `openWorldHint` 注解，宿主可据此决定调用前是否要人类审批
+- 需要 MCP 依赖：`pip install -e ".[mcp]"`（或 `pip install "mcp>=1.2,<2"`）
+
+> 注：内置工具刻意用 `"Error..."` 字符串回报失败而不是抛异常（便于把错误文本回灌给模型）。
+> MCP 层会识别这个前缀并置 `isError`，否则客户端无法区分"成功"和"降级"。
 
 ### LLM 适配
 - 4 个 provider：`openai`（含任何 OpenAI 兼容服务）、`anthropic`、
@@ -87,6 +99,9 @@ codeagents/
 │   │   └── memory.py         # JSON 文件记忆
 │   ├── tools/                # 工具集（共 19 个）
 │   │   ├── registry.py       # 工具注册表（装饰器模式）
+│   │   ├── mcp_schema.py     # 工具定义 ↔ MCP JSON Schema 转换、危险注解
+│   │   ├── mcp_server.py     # 把内置工具导出为 MCP Server（stdio）
+│   │   ├── mcp_client.py     # 挂载外部 MCP Server 的工具
 │   │   ├── file_tools.py     # 文件操作（6 个）
 │   │   ├── code_tools.py     # 代码分析（5 个）
 │   │   └── git_tools.py      # Git 操作（8 个）
@@ -104,6 +119,9 @@ codeagents/
     ├── test_message_bus.py   # 消息总线测试
     ├── test_orchestrator.py  # 编排器测试
     ├── test_registry.py      # 工具注册表测试
+    ├── test_mcp_schema.py    # MCP schema 双向转换测试
+    ├── test_mcp_server.py    # MCP Server 导出测试（SDK 内存传输）
+    ├── test_mcp_client.py    # MCP 客户端挂载测试（真起 stdio 子进程）
     ├── test_specialized_agents.py # Architect/Debugger/Documenter 测试
     └── test_tools.py         # 工具系统测试
 ```
@@ -117,6 +135,8 @@ codeagents/
 ```bash
 cd 02-agent-frameworks/codeagents
 pip install -e .
+# 需要 MCP 能力时
+pip install -e ".[mcp]"
 ```
 
 ### 配置环境变量
@@ -126,6 +146,51 @@ pip install -e .
 export OPENAI_API_KEY="your-api-key"
 # 或使用兼容 API
 export OPENAI_BASE_URL="http://localhost:8000/v1"
+```
+
+### 作为 MCP Server 使用
+
+```bash
+# 看一眼会被暴露出去的工具（JSON Schema + 危险注解）
+codeagents mcp list
+
+# 以 stdio 启动，供 MCP 客户端连接
+codeagents mcp serve --name codeagents
+```
+
+挂到 Claude Code / Cursor 等客户端时，配置里写：
+
+```json
+{
+  "mcpServers": {
+    "codeagents": {
+      "command": "codeagents",
+      "args": ["mcp", "serve"]
+    }
+  }
+}
+```
+
+也可以反向挂载外部 MCP server，把它的工具并入本次导出的工具集：
+
+```bash
+codeagents mcp serve --mount "python -m my_external_mcp_server"
+```
+
+在代码里直接使用：
+
+```python
+from codeagents import create_tool_registry
+from codeagents.tools.mcp import MCPToolSource
+from codeagents.tools.mcp_server import build_mcp_server
+
+registry = create_tool_registry()          # 19 个内置工具
+
+with MCPToolSource(command="python", args=["-m", "my_external_mcp_server"]) as src:
+    src.register_into(registry)            # 名字会加 mcp__<server>__ 前缀，不覆盖内置工具
+    registry.execute("mcp__python__do_thing", {"x": 1})
+
+server = build_mcp_server(registry)        # 交给任意 MCP 客户端
 ```
 
 ### 示例：单个 Agent

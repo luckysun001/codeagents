@@ -29,9 +29,22 @@ class ToolDefinition:
     parameters: List[ToolParameter] = field(default_factory=list)
     function: Optional[Callable] = None
     category: str = "general"
+    #: 外部工具（如 MCP）带来的原始 JSON Schema。parameters 是扁平结构，
+    #: 无法表达嵌套对象/数组，此时保留原始 schema 供回传给模型时使用。
+    input_schema: Optional[Dict[str, Any]] = None
 
     def to_openai_format(self) -> Dict[str, Any]:
         """转换为OpenAI函数调用格式"""
+        if self.input_schema:
+            return {
+                "type": "function",
+                "function": {
+                    "name": self.name,
+                    "description": self.description,
+                    "parameters": dict(self.input_schema),
+                },
+            }
+
         properties = {}
         required = []
 

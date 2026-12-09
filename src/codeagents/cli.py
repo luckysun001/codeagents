@@ -62,12 +62,32 @@ def main():
         help="最大执行步数 (默认: 10)",
     )
 
+    # mcp 命令
+    mcp_parser = subparsers.add_parser("mcp", help="MCP 集成（导出本仓工具 / 挂载外部工具）")
+    mcp_parser.add_argument(
+        "action",
+        nargs="?",
+        choices=["serve", "list"],
+        default="serve",
+        help="serve: 以 stdio 启动 MCP Server（默认）；list: 打印工具清单",
+    )
+    mcp_parser.add_argument("--name", type=str, default="codeagents", help="MCP Server 名称")
+    mcp_parser.add_argument(
+        "--mount",
+        action="append",
+        default=[],
+        metavar="CMD",
+        help="额外挂载外部 MCP server（可重复），例如 --mount 'python -m my_mcp_server'",
+    )
+
     args = parser.parse_args()
 
     if args.command == "info":
         _show_info()
     elif args.command == "run":
         _run_agent(args)
+    elif args.command == "mcp":
+        _run_mcp(args)
     else:
         parser.print_help()
 
@@ -93,6 +113,10 @@ def _show_info():
     print("  - 顺序 (SEQUENTIAL)")
     print("  - 并行 (PARALLEL)")
     print("  - 流水线 (PIPELINE)")
+    print()
+    print("MCP 集成:")
+    print("  - codeagents mcp list    打印可被外部挂载的工具清单")
+    print("  - codeagents mcp serve   以 stdio 启动 MCP Server")
     print()
     print("使用 'codeagents run --help' 查看运行帮助")
 
@@ -146,6 +170,44 @@ def _run_agent(args):
     except Exception as e:
         print(f"运行错误: {e}", file=sys.stderr)
         sys.exit(1)
+
+
+def _run_mcp(args):
+    """MCP 子命令：导出本仓工具，或挂载外部 MCP server 后一并导出。"""
+    import asyncio
+    import json
+    import shlex
+
+    from . import create_tool_registry
+    from .tools.mcp import MCPToolSource
+    from .tools.mcp_server import serve_stdio, tool_manifest
+
+    registry = create_tool_registry()
+    sources = []
+    try:
+        for spec in args.mount:
+            parts = shlex.split(spec)
+            if not parts:
+                continue
+            source = MCPToolSource(parts[0], parts[1:]).start()
+            sources.append(source)
+            imported = source.register_into(registry)
+            print(f"已挂载 MCP server: {' '.join(parts)}（{len(imported)} 个工具）", file=sys.stderr)
+
+        if args.action == "list":
+            print(json.dumps(tool_manifest(registry), ensure_ascii=False, indent=2))
+            return
+
+        asyncio.run(serve_stdio(registry, name=args.name))
+    except ImportError as e:
+        print(f"缺少依赖: {e}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"运行错误: {e}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        for source in sources:
+            source.close()
 
 
 if __name__ == "__main__":
