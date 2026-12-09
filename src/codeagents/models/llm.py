@@ -53,8 +53,8 @@ class OpenAILLM(BaseLLM):
             base_url = self.base_url or os.getenv(self.BASE_URL_ENV)
 
             self._client = OpenAI(api_key=api_key, base_url=base_url)
-        except ImportError:
-            raise ImportError("openai package not installed. Install with: pip install openai")
+        except ImportError as exc:
+            raise ImportError("openai package not installed. Install with: pip install openai") from exc
 
     def chat(self, messages: List[Dict[str, Any]], **kwargs) -> Dict[str, Any]:
         response = self._client.chat.completions.create(
@@ -172,8 +172,8 @@ class AnthropicLLM(BaseLLM):
 
             api_key = self.api_key or os.getenv("ANTHROPIC_API_KEY")
             self._client = Anthropic(api_key=api_key)
-        except ImportError:
-            raise ImportError("anthropic package not installed. Install with: pip install anthropic")
+        except ImportError as exc:
+            raise ImportError("anthropic package not installed. Install with: pip install anthropic") from exc
 
     def chat(self, messages: List[Dict[str, Any]], **kwargs) -> Dict[str, Any]:
         # 提取system消息
