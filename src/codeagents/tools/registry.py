@@ -2,8 +2,11 @@
 
 import inspect
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -165,6 +168,9 @@ class ToolRegistry:
             result = self.execute(name, arguments)
             return json.dumps({"result": result}, ensure_ascii=False)
         except Exception as e:
+            # 这里把异常压成 JSON 返回给模型，属预期设计；但日志要留痕，
+            # 否则工具坏了只能看到一句 "error"，排障时无从下手。
+            logger.warning("execute_json failed for tool %r: %s", name, e, exc_info=True)
             return json.dumps({"error": str(e)}, ensure_ascii=False)
 
 

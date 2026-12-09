@@ -1,9 +1,12 @@
 """Git工具"""
 
+import logging
 import subprocess
 from typing import Optional
 
 from ..tools.registry import ToolRegistry, tool
+
+logger = logging.getLogger(__name__)
 
 
 @tool(name="git_status", description="查看Git状态", category="git")
@@ -18,6 +21,7 @@ def git_status(cwd: str = ".") -> str:
         )
         return result.stdout + result.stderr
     except Exception as e:
+        logger.warning("git_status failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -32,6 +36,7 @@ def git_diff(cwd: str = ".", staged: bool = False) -> str:
             return "No changes found."
         return output
     except Exception as e:
+        logger.warning("git_diff failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -47,6 +52,7 @@ def git_log(cwd: str = ".", max_count: int = 20) -> str:
         )
         return result.stdout or "No commits found."
     except Exception as e:
+        logger.warning("git_log failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -64,6 +70,7 @@ def git_add(path: str = ".", cwd: str = ".") -> str:
             return f"Added: {path}"
         return result.stderr
     except Exception as e:
+        logger.warning("git_add failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -79,6 +86,7 @@ def git_commit(message: str, cwd: str = ".") -> str:
         )
         return result.stdout + result.stderr
     except Exception as e:
+        logger.warning("git_commit failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -93,6 +101,7 @@ def git_branch(name: Optional[str] = None, cwd: str = ".") -> str:
         result = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
         return result.stdout + result.stderr
     except Exception as e:
+        logger.warning("git_branch failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -108,6 +117,7 @@ def git_checkout(branch: str, cwd: str = ".") -> str:
         )
         return result.stdout + result.stderr
     except Exception as e:
+        logger.warning("git_checkout failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 
@@ -123,6 +133,7 @@ def git_init(cwd: str = ".") -> str:
         )
         return result.stdout + result.stderr
     except Exception as e:
+        logger.warning("git_init failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error: {e}"
 
 

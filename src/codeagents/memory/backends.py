@@ -10,6 +10,7 @@
 """
 
 import json
+import logging
 import os
 import sqlite3
 from abc import ABC, abstractmethod
@@ -17,6 +18,8 @@ from datetime import datetime
 from typing import Any, Dict, Tuple
 
 from .memory import Conversation, MemoryItem
+
+logger = logging.getLogger(__name__)
 
 
 def _conv_to_dict(conv: Conversation) -> Dict[str, Any]:
@@ -102,7 +105,13 @@ class JSONBackend(MemoryBackend):
                     for key, data in json.load(f).items():
                         knowledge[key] = _item_from_dict(key, data)
         except Exception as e:
-            print(f"Warning: Failed to load memory: {e}")
+            # 加载失败会返回空记忆——等同于静默丢数据，必须留痕（原先只 print）
+            logger.warning(
+                "JSON 记忆加载失败，返回空记忆: %s (path=%s)",
+                e,
+                self.storage_path,
+                exc_info=True,
+            )
         return conversations, knowledge
 
     def save(self, conversations, knowledge):
@@ -145,7 +154,12 @@ class SQLiteBackend(MemoryBackend):
                 for key, raw in conn.execute("SELECT key, data FROM knowledge"):
                     knowledge[key] = _item_from_dict(key, json.loads(raw))
         except Exception as e:
-            print(f"Warning: Failed to load memory: {e}")
+            logger.warning(
+                "SQLite 记忆加载失败，返回空记忆: %s (db=%s)",
+                e,
+                self.db_path,
+                exc_info=True,
+            )
         return conversations, knowledge
 
     def save(self, conversations, knowledge):

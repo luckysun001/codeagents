@@ -1,10 +1,13 @@
 """代码执行工具"""
 
+import logging
 import shlex
 import subprocess
 import sys
 
 from ..tools.registry import ToolRegistry, tool
+
+logger = logging.getLogger(__name__)
 
 
 @tool(name="execute_python", description="执行Python代码", category="code")
@@ -27,8 +30,10 @@ def execute_python(code: str, timeout: int = 30) -> str:
 
         return "\n".join(output)
     except subprocess.TimeoutExpired:
+        logger.warning("execute_python timed out after %ss", timeout)
         return f"Error: Execution timed out after {timeout} seconds"
     except Exception as e:
+        logger.warning("execute_python failed: %s", e, exc_info=True)
         return f"Error executing code: {e}"
 
 
@@ -62,8 +67,10 @@ def execute_command(command: str, cwd: str = ".", timeout: int = 60) -> str:
 
         return "\n".join(output)
     except subprocess.TimeoutExpired:
+        logger.warning("execute_command timed out after %ss (cwd=%s)", timeout, cwd)
         return f"Error: Command timed out after {timeout} seconds"
     except Exception as e:
+        logger.warning("execute_command failed: %s (cwd=%s)", e, cwd, exc_info=True)
         return f"Error executing command: {e}"
 
 
@@ -88,6 +95,7 @@ def run_pytest(path: str = "tests", args: str = "-v", timeout: int = 120) -> str
 
         return "\n".join(output)
     except Exception as e:
+        logger.warning("run_pytest failed: %s (path=%s, args=%s)", e, path, args, exc_info=True)
         return f"Error running pytest: {e}"
 
 
@@ -106,8 +114,10 @@ def check_pep8(path: str) -> str:
         else:
             return f"PEP8 issues found:\n{result.stdout}\n{result.stderr}"
     except FileNotFoundError:
+        logger.debug("flake8 未安装，跳过 PEP8 检查")
         return "Warning: flake8 not installed. Install with: pip install flake8"
     except Exception as e:
+        logger.warning("check_pep8 failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error checking PEP8: {e}"
 
 
@@ -126,8 +136,10 @@ def check_type_hints(path: str) -> str:
         else:
             return f"Type errors found:\n{result.stdout}\n{result.stderr}"
     except FileNotFoundError:
+        logger.debug("mypy 未安装，跳过类型检查")
         return "Warning: mypy not installed. Install with: pip install mypy"
     except Exception as e:
+        logger.warning("check_type_hints failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error checking types: {e}"
 
 

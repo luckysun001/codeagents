@@ -1,11 +1,14 @@
 """带工具调用能力的 LLM Agent 基类"""
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from ..core.agent import BaseAgent
 from ..core.schema import ToolCall, ToolResult
 from ..models.llm import BaseLLM
 from ..observability import EventType
+
+logger = logging.getLogger(__name__)
 
 
 class LLMToolAgent(BaseAgent):
@@ -95,6 +98,13 @@ class LLMToolAgent(BaseAgent):
                 is_error=False,
             )
         except Exception as e:
+            # 异常收敛成 ToolResult 交给模型自愈，属预期设计；日志留痕用于事后排障
+            logger.warning(
+                "tool execution failed: %s (tool=%s)",
+                e,
+                tool_call.name,
+                exc_info=True,
+            )
             return ToolResult(
                 tool_call_id=tool_call.id,
                 name=tool_call.name,

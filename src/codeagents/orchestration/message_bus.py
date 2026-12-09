@@ -1,10 +1,13 @@
 """消息总线：智能体之间的通信"""
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class MessagePriority(int, Enum):
@@ -85,7 +88,14 @@ class MessageBus:
                 try:
                     callback(message)
                 except Exception as e:
-                    print(f"Error in subscriber callback: {e}")
+                    # 单个订阅者失败不应中断投递，但必须留痕（原先只 print 到 stdout）
+                    logger.warning(
+                        "subscriber callback failed: %s (topic=%s, sender=%s)",
+                        e,
+                        message.topic,
+                        message.sender_id,
+                        exc_info=True,
+                    )
 
         # 特定接收者
         if message.receiver_id and message.receiver_id in self._agent_subscribers:
@@ -93,7 +103,13 @@ class MessageBus:
                 try:
                     callback(message)
                 except Exception as e:
-                    print(f"Error in agent subscriber callback: {e}")
+                    logger.warning(
+                        "agent subscriber callback failed: %s (receiver=%s, sender=%s)",
+                        e,
+                        message.receiver_id,
+                        message.sender_id,
+                        exc_info=True,
+                    )
 
         # 广播：发送给所有智能体订阅者
         if message.receiver_id is None:
@@ -103,7 +119,13 @@ class MessageBus:
                         try:
                             callback(message)
                         except Exception as e:
-                            print(f"Error in broadcast callback: {e}")
+                            logger.warning(
+                                "broadcast callback failed: %s (agent=%s, sender=%s)",
+                                e,
+                                agent_id,
+                                message.sender_id,
+                                exc_info=True,
+                            )
 
     def get_history(
         self,

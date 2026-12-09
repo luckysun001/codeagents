@@ -1,8 +1,11 @@
 """文件操作工具"""
 
+import logging
 import os
 
 from ..tools.registry import ToolRegistry, tool
+
+logger = logging.getLogger(__name__)
 
 
 @tool(name="read_file", description="读取文件内容", category="file")
@@ -16,6 +19,7 @@ def read_file(path: str, encoding: str = "utf-8") -> str:
             content = f.read()
         return f"=== File: {path} ===\n{content}"
     except Exception as e:
+        logger.warning("read_file failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error reading file: {e}"
 
 
@@ -28,6 +32,7 @@ def write_file(path: str, content: str, encoding: str = "utf-8") -> str:
             f.write(content)
         return f"Successfully wrote to {path} ({len(content)} bytes)"
     except Exception as e:
+        logger.warning("write_file failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error writing file: {e}"
 
 
@@ -52,6 +57,7 @@ def list_dir(path: str = ".", show_hidden: bool = False) -> str:
 
         return f"=== Directory: {path} ===\n" + "\n".join(entries)
     except Exception as e:
+        logger.warning("list_dir failed: %s (path=%s)", e, path, exc_info=True)
         return f"Error listing directory: {e}"
 
 
@@ -74,6 +80,7 @@ def search_files(path: str = ".", pattern: str = "*.py") -> str:
             return f"No files found matching pattern: {pattern}"
         return f"Found {len(files)} files:\n" + "\n".join(files[:50])
     except Exception as e:
+        logger.warning("search_files failed: %s (path=%s, pattern=%s)", e, path, pattern, exc_info=True)
         return f"Error searching files: {e}"
 
 
@@ -100,6 +107,7 @@ def grep_file(path: str, pattern: str, ignore_case: bool = True) -> str:
 
         return f"Found {len(matches)} matches:\n" + "\n".join(matches[:30])
     except Exception as e:
+        logger.warning("grep_file failed: %s (path=%s, pattern=%s)", e, path, pattern, exc_info=True)
         return f"Error searching: {e}"
 
 

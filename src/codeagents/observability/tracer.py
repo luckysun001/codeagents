@@ -18,6 +18,7 @@
 """
 
 import json
+import logging
 import threading
 import time
 import uuid
@@ -26,6 +27,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, Iterator, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class EventType(str, Enum):
@@ -113,8 +116,14 @@ class Tracer:
             try:
                 callback(event)
             except Exception:
-                # 订阅者异常不应破坏被观测的 Agent 执行
-                pass
+                # 订阅者异常不应破坏被观测的 Agent 执行——但也不能静默吞掉：
+                # 订阅者坏掉意味着观测链路断了，必须留痕。
+                logger.warning(
+                    "tracer subscriber %r failed while handling %s",
+                    getattr(callback, "__qualname__", callback),
+                    event.event_type.value,
+                    exc_info=True,
+                )
         return event
 
     @contextmanager

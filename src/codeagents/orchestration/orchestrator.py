@@ -1,5 +1,6 @@
 """多智能体调度器"""
 
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -9,6 +10,8 @@ from typing import Any, Callable, Dict, List, Optional
 from ..core.agent import BaseAgent
 from ..observability import NULL_TRACER, EventType, TraceEvent, Tracer
 from .message_bus import MessageBus, SharedContext
+
+logger = logging.getLogger(__name__)
 
 
 class ExecutionMode(str, Enum):
@@ -189,6 +192,15 @@ class Orchestrator:
             self._emit("on_task_complete", task)
 
         except Exception as e:
+            # 任务失败是编排的正常分支（标记状态、发事件、回调），不重抛；
+            # 但异常本身必须进日志——trace 事件只在进程内存里，进程退出就没了。
+            logger.error(
+                "task failed: %s (task_id=%s, agent=%s)",
+                e,
+                task.task_id,
+                task.assigned_agent_id,
+                exc_info=True,
+            )
             task.status = TaskStatus.FAILED
             task.error = str(e)
             self.tracer.emit(

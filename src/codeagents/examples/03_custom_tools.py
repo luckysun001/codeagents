@@ -2,9 +2,13 @@
 示例3: 自定义工具
 """
 
+import logging
+
 import requests
 
 from codeagents import CodeAgent, ToolRegistry, get_llm, tool
+
+logger = logging.getLogger(__name__)
 
 
 # 使用装饰器定义自定义工具
@@ -30,6 +34,8 @@ def search_web(query: str, num_results: int = 5) -> str:
 
         return f"Search results for '{query}':\n" + "\n".join(results)
     except Exception as e:
+        # 示例要点：错误要回给模型，同时也要留下日志
+        logger.warning("search_web failed: %s (query=%s)", e, query, exc_info=True)
         return f"Error searching: {e}"
 
 
@@ -67,6 +73,7 @@ def calculate(expression: str) -> str:
         result = eval_expr(ast.parse(expression, mode="eval").body)
         return f"Result: {expression} = {result}"
     except Exception as e:
+        logger.warning("calculate failed: %s (expression=%s)", e, expression, exc_info=True)
         return f"Error calculating: {e}"
 
 
